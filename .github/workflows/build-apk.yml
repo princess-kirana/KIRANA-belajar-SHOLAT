@@ -1,0 +1,86 @@
+# Simpan file ini sebagai: .github/workflows/build-apk.yml
+name: Build APK KIRANA belajar SHOLAT
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Buat juga APK rilis bertanda tangan (butuh 4 secrets keystore)"
+        type: boolean
+        default: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Pasang Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Pasang Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Siapkan proyek Capacitor
+        run: |
+          set -e
+          test -f index.html
+          mkdir -p www
+          cp index.html www/
+          [ -f manifest.json ] && cp manifest.json www/ || true
+          [ -f sw.js ] && cp sw.js www/ || true
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "KIRANA belajar SHOLAT" id.kirana.sholat --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Tambah izin lokasi (untuk jadwal dan kiblat)
+        run: |
+          set -e
+          F=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />|' "$F"
+          grep -c ACCESS_FINE_LOCATION "$F"
+
+      - name: Build APK debug
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Unggah APK debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIRANA-sholat-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Build APK rilis (belum bertanda tangan)
+        if: ${{ inputs.release }}
+        working-directory: android
+        run: ./gradlew assembleRelease
+
+      - name: Tanda tangani APK rilis
+        if: ${{ inputs.release }}
+        id: sign
+        uses: r0adkll/sign-android-release@v1
+        with:
+          releaseDirectory: android/app/build/outputs/apk/release
+          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
+          alias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+        env:
+          BUILD_TOOLS_VERSION: "34.0.0"
+
+      - name: Unggah APK rilis
+        if: ${{ inputs.release }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIRANA-sholat-release-apk
+          path: ${{ steps.sign.outputs.signedReleaseFile }}
