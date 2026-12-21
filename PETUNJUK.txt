@@ -1,0 +1,20 @@
+KIRANA belajar SHOLAT - paket lengkap (versi 1.0)
+
+ISI PAKET
+- index.html          : aplikasi utama
+- manifest.json, sw.js: PWA dan mode offline
+- icon-*.png, splash.png : ikon dan layar pembuka
+- .github/workflows/build-apk.yml   : build APK otomatis
+- .github/workflows/extract-zip.yml : ekstrak ZIP otomatis
+
+CARA PAKAI DI GITHUB (sekali saja)
+1. Buat file .github/workflows/extract-zip.yml secara manual di GitHub
+   (Add file > Create new file), tempel isinya dari file extract-zip.yml.
+   File workflow tidak bisa dibuat otomatis oleh ZIP.
+2. Unggah kirana-sholat.zip ke root repositori.
+3. Workflow "Ekstrak ZIP" berjalan sendiri, menyimpan semua file, lalu menghapus ZIP-nya.
+4. Buat/perbarui .github/workflows/build-apk.yml secara manual bila isinya berubah,
+   lalu jalankan Actions > Build APK KIRANA belajar SHOLAT > Run workflow.
+5. Untuk GitHub Pages: Settings > Pages > Deploy from a branch > main > / (root).
+
+Kritik dan saran: WhatsApp 085604987866
