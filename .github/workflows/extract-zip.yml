@@ -1,0 +1,76 @@
+# Simpan file ini sebagai: .github/workflows/extract-zip.yml
+# Cara kerja: unggah file ZIP (misalnya kirana-sholat.zip) ke root repositori,
+# workflow ini otomatis mengekstraknya ke root, menyimpan hasilnya, lalu menghapus ZIP-nya.
+name: Ekstrak ZIP
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "*.zip"
+  workflow_dispatch:
+    inputs:
+      zipfile:
+        description: "Nama file ZIP di root repositori (kosongkan untuk ZIP terbaru)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Ekstrak ZIP dan simpan ke repositori
+        env:
+          ZIPIN: ${{ inputs.zipfile }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ZIPIN:-}" ]; then
+            Z="$ZIPIN"
+          else
+            Z="$(ls -t ./*.zip 2>/dev/null | head -n1 || true)"
+            Z="${Z#./}"
+          fi
+          if [ -z "$Z" ] || [ ! -f "$Z" ]; then
+            echo "::error::Tidak ada file ZIP di root repositori"
+            exit 1
+          fi
+          case "$Z" in
+            */*|..*) echo "::error::Nama ZIP tidak valid"; exit 1;;
+          esac
+          echo "Mengekstrak: $Z"
+          rm -rf /tmp/x && mkdir /tmp/x
+          unzip -q -o "$Z" -d /tmp/x
+          # jika ZIP hanya berisi satu folder, pakai isi folder itu sebagai root
+          if [ "$(find /tmp/x -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find /tmp/x -mindepth 1 -maxdepth 1)" ]; then
+            SRC="$(find /tmp/x -mindepth 1 -maxdepth 1)"
+          else
+            SRC=/tmp/x
+          fi
+          if [ -d "$SRC/.github" ]; then
+            echo "::warning::Folder .github di dalam ZIP dilewati (GitHub tidak mengizinkan workflow mengubah file workflow). Salin manual bila ada perubahan."
+          fi
+          rm -rf "$SRC/.github" "$SRC/__MACOSX" "$SRC/.git"
+          find "$SRC" -name '.DS_Store' -delete
+          cp -a "$SRC"/. ./
+          git rm -q -f -- "$Z"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk disimpan"
+          else
+            git commit -q -m "Ekstrak $Z"
+            git push origin HEAD
+          fi
+          {
+            echo "### ZIP diekstrak: $Z"
+            echo
+            echo "File di root repositori sekarang:"
+            ls -1 | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
